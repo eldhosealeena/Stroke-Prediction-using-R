@@ -1,0 +1,845 @@
+---
+title: "R program"
+author: "Aleena"
+date: "2023-12-28"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+## iinstall packages
+install.packages("ggplot2")
+install.packages("readr")
+install.packages("purrr")
+install.packages("stringr")
+install.packages("naniar")
+install.packages("grid")
+install.packages("caret")
+install.packages("MLmetrics")
+install.packages("imbalance")
+install.packages("patchwork")
+install.packages("tidyverse")
+
+
+```{r}
+suppressMessages(library(ggplot2))
+suppressMessages(library(readr))
+suppressMessages(library(purrr))
+suppressMessages(library(stringr))
+suppressMessages(library(naniar))
+suppressMessages(library(grid))
+suppressMessages(library(caret))
+suppressMessages(library(MLmetrics))
+suppressMessages(library(imbalance))
+suppressMessages(library(patchwork))
+suppressMessages(library(tidyverse))
+suppressMessages(library(readxl))
+```
+
+```{r} 
+library(readxl)
+df <- read_excel("R programs/stroke prediction.xlsx")
+View(df)
+```
+
+
+```{r}
+glimpse(df)
+```
+
+```{r}
+#factoring categorical variables 
+df$gender<-as.factor(df$gender)
+df$ever_married<-as.factor(df$ever_married)
+df$work_type<- factor(df$work_type)
+df$Residence_type<- factor(df$Residence_type)
+df$smoking_status <- factor(df$smoking_status)
+df$heart_disease <- as.factor(df$heart_disease)
+df$hypertension <- as.factor(df$hypertension)
+df$stroke <- as.factor(df$stroke)
+```
+
+```{r}
+#convert BMI to numeric
+df$bmi <- as.numeric(df$bmi)
+```
+
+```{r}
+summary(df)
+```
+
+
+
+```{r}
+#drop id
+df$id <-NULL
+```
+
+
+
+```{r}
+# age distribution
+ggplot(df, aes(x = age)) +
+geom_histogram(fill = 'green',alpha = 0.7, binwidth = 3) +
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+labs(title = "Age Distribution")
+summary(df$age)
+```
+
+```{r}
+boxplot(df$age)
+```
+
+
+```{r}
+#average glucose level
+ggplot(df, aes(x = avg_glucose_level)) +
+geom_histogram(binwidth = 7, fill = 'yellow',alpha = 0.7) +
+labs(title = "Average Glucose Level Distribution")
+
+summary(df$avg_glucose_level)
+```
+
+```{r}
+boxplot(df$avg_glucose_level)
+```
+
+
+```{r}
+#removing outliers
+quartiles<- quantile(df$avg_glucose_level, probs= c(0.25,0.75), na.rm = FALSE)
+IQR <- IQR(df$avg_glucose_level)
+Lower <- quartiles[1] - 1.5*IQR
+Upper <- quartiles[2] + 1.5*IQR 
+df <- subset(df, df$avg_glucose_level > Lower & df$avg_glucose_level < Upper)
+
+boxplot(df$avg_glucose_level)
+summary(df$avg_glucose_level)
+```
+
+
+```{r}
+#BMI
+df$bmi[is.na(df$bmi)] <- round(mean(df$bmi, na.rm = TRUE))
+ggplot(df, aes(x = bmi)) +
+geom_histogram( binwidth = 4, fill = 'blue',alpha = 0.5) +
+labs(title = "BMI Distribution")
+
+summary(df$bmi)
+boxplot(df$bmi)
+```
+
+
+```{r}
+#removing outliers
+quartiles<- quantile(df$bmi, probs= c(0.25,0.75), na.rm = FALSE)
+IQR <- IQR(df$bmi)
+Lower <- quartiles[1] - 1.5*IQR
+Upper <- quartiles[2] + 1.5*IQR 
+df <- subset(df, df$bmi > Lower & df$bmi < Upper)
+boxplot(df$bmi)
+
+summary(df$bmi)
+```
+
+
+
+
+```{r}
+#hypertension,heart disease
+hyper<-df%>%
+ ggplot(aes(hypertension))+
+ geom_bar(fill = 'blue',alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Hypertention Distribution")
+
+heart<-df%>%
+ ggplot(aes(heart_disease))+
+ geom_bar(fill = 'green',alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Heart Disease Distribution")
+
+
+grid.arrange(hyper,heart, ncol = 2, nrow = 1)
+
+```
+
+```{r}
+#stroke
+df%>%
+ mutate(stroke = fct_infreq(stroke)) %>%
+ mutate(stroke = fct_rev(stroke)) %>%
+ ggplot(aes(stroke))+
+ geom_bar(fill = 'brown',alpha = 0.5)+
+ geom_text(stat='count', aes(label=..count..), vjust=-.5)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Stroke Patient Distribution")
+```
+
+
+
+#drop value-other in gender var
+```{r}
+df <- df[df$gender != "Other", , drop=FALSE]
+df$gender <- factor(df$gender)
+```
+
+#gender and marital
+```{r}
+gen<-df%>%
+ ggplot(aes(gender))+
+ geom_bar(fill = 'blue',alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Gender Distribution")
+
+marital<-df%>%
+ mutate(ever_married = fct_infreq(ever_married)) %>%
+ mutate(ever_married = fct_rev(ever_married)) %>%
+ ggplot(aes(ever_married))+
+ geom_bar(fill = 'green',alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Ever married Distribution")
+
+
+grid.arrange(gen,marital, ncol = 2, nrow = 1)
+```
+#somking_status
+```{r}
+df%>%
+ mutate(smoking_status = fct_infreq(smoking_status)) %>%
+ mutate(smoking_status = fct_rev(smoking_status)) %>%
+ ggplot(aes(smoking_status))+
+ geom_bar(fill = 'red',alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Smoking Status Distribution")
+```
+#work_type
+```{r}
+df%>%
+ mutate(work_type = fct_infreq(work_type)) %>%
+ mutate(work_type = fct_rev(work_type)) %>%
+ ggplot(aes(work_type))+
+ geom_bar(fill = 'brown',alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Distribution of Work Type")
+
+```
+#residence_type
+```{r}
+df%>%
+ ggplot(aes(Residence_type))+
+ geom_bar(fill = 'brown',alpha = 0.5)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.5)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Residence Type Distribution")
+```
+
+#bivariate analysis
+#compare age with stroke
+```{r}
+df %>%
+ ggplot(aes(age)) + 
+ geom_histogram(aes(fill = stroke), alpha = 0.6, position = "dodge") +
+ scale_fill_manual(values = c("green", "blue")) +
+ theme_minimal() +
+ theme(legend.position = "top",
+ axis.text.x = element_text(angle = 35, hjust = 1)) +
+ labs(title = "Age v/s Stroke", 
+ x = "Age", 
+ y = "Count",
+ fill = "Stroke")
+
+```
+
+
+#age with highest stroke
+```{r}
+age<-df%>%
+ group_by(age)%>%
+ summarise(prop = sum(stroke == "1")/length(age))
+age%>%
+ ggplot(aes(x =age, y = prop))+
+ geom_col(fill = "red", width = 1)+
+ scale_y_continuous(labels = scales::percent_format())+
+ labs(title = "Age with highest stroke ")
+```
+
+```{r}
+t.test(age~stroke, data= df)
+```
+
+#avg_glucose level with stroke
+```{r}
+#compare both stroke and glucose level.
+G<-df%>%
+ggplot(aes(avg_glucose_level,fill = stroke)) + 
+ geom_bar( alpha = 2, width = 1)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Stroke v/s Average Glucose Level", X = "Stroke", Y = "Count")
+```
+
+```{r}
+#average glucose level with highest stroke case.
+glucose <- df%>%
+ group_by(avg_glucose_level)%>%
+ summarise(prop = sum(stroke == "1")/length(avg_glucose_level))
+Glu<-glucose%>%
+ ggplot(aes(x =avg_glucose_level, y = prop))+
+ geom_col(fill = "brown",width = 1)+
+ scale_y_continuous(labels = scales::percent_format())+
+ labs(title = "Average Glucose Level with highest stroke ")
+grid.arrange(G, Glu, ncol = 2, nrow = 1)
+```
+
+```{r}
+t.test(avg_glucose_level~stroke, data= df)
+```
+
+```{r}
+#bmi v/s stroke
+BM<-df%>%
+ggplot(aes(bmi,fill = stroke)) + 
+ geom_bar( alpha = 0.6,width = 0.7)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "BMI v/s Stroke", X = "Stroke", Y = "Count")
+```
+
+```{r}
+#bar chart of BMI with highest stroke case.
+BMI <- df%>%
+ group_by(bmi)%>%
+ summarise(prop = sum(stroke == "1")/length(bmi))
+BM1<-BMI%>%
+ ggplot(aes(x =bmi, y = prop))+
+ geom_col(fill = "blue",width = 0.8)+
+ scale_y_continuous(labels = scales::percent_format())+
+ labs(title = "BMI with highest Stroke ")
+```
+
+```{r}
+grid.arrange(BM, BM1, ncol = 2, nrow = 1)
+```
+
+```{r}
+t.test(bmi~stroke, data= df)
+```
+
+```{r}
+#hypertension with stroke
+Hyp<-df%>%
+ggplot(aes(hypertension,fill = stroke)) + 
+ geom_bar(alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Stroke and Hypertension", X = "Stroke", Y = "Count")
+```
+
+```{r}
+#bar chart proportion of hypertension with highest stroke
+hyper <- df%>%
+ group_by(hypertension)%>%
+ summarise(prop = sum(stroke == "1")/length(hypertension))
+H<-hyper%>%
+ ggplot(aes(x =hypertension, y = prop))+
+ geom_col(fill = "blue")+
+ scale_y_continuous(labels = scales::percent_format())+
+ labs(title = "Hypertension with highest stroke ")
+```
+
+```{r}
+grid.arrange(Hyp, H, ncol = 2, nrow = 1)
+```
+
+```{r}
+chisq.test(df$hypertension,df$stroke, correct = FALSE)
+```
+
+```{r}
+#heartdisease with stroke
+Heart<-df%>%
+ggplot(aes(heart_disease,fill = stroke)) + 
+ geom_bar(alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Stroke and Heart Disease", X = "Stroke", Y = "Count")
+```
+```{r}
+#heart disease that has highest stroke case.
+heartD <- df%>%
+ group_by(heart_disease)%>%
+ summarise(prop = sum(stroke == "1")/length(heart_disease))
+HD<-heartD%>%
+ ggplot(aes(x =heart_disease, y = prop))+
+ geom_col(fill = "blue")+
+ scale_y_continuous(labels = scales::percent_format())+
+ labs(title = "Heart Disease with highest stroke ")
+```
+
+```{r}
+grid.arrange(Heart, HD, ncol = 2, nrow = 1)
+```
+
+```{r}
+chisq.test(df$heart_disease,df$stroke, correct = FALSE)
+```
+
+```{r}
+#gender
+gen <- df%>%
+ ggplot(aes(gender,fill = stroke)) + 
+ geom_bar(alpha = 0.5)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.5)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Stroke and Gender", X = "Stroke", Y = "Count")
+```
+
+```{r}
+#gender with highest stroke case.
+gender <- df%>%
+ group_by(gender)%>%
+ summarise(prop = sum(stroke == "1")/length(gender))
+GD <- gender%>%
+ ggplot(aes(x =gender, y = prop))+
+ geom_col(fill = "blue")+
+ scale_y_continuous(labels = scales::percent_format())+
+ labs(title = "Gender with more stroke ")
+```
+
+```{r}
+grid.arrange(gen, GD, ncol = 2, nrow = 1)
+```
+
+```{r}
+chisq.test(df$gender,df$stroke, correct = FALSE)
+```
+
+
+```{r}
+#marital status
+married<-df%>%
+ggplot(aes(ever_married,fill = stroke)) + 
+ geom_bar(alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Stroke and Martial Status", X = "Stroke", Y = "Count")
+```
+
+```{r}
+#marital status with highest stroke
+marital <- df%>%
+ group_by(ever_married)%>%
+ summarise(prop = sum(stroke == "1")/length(ever_married))
+EM<-marital%>%
+ ggplot(aes(x =ever_married, y = prop))+
+ geom_col(fill = "brown")+
+ scale_y_continuous(labels = scales::percent_format())+
+ labs(title = "Ever_married with highest stroke ")
+```
+
+```{r}
+grid.arrange(married, EM, ncol = 2, nrow = 1)
+```
+
+```{r}
+chisq.test(df$ever_married,df$stroke, correct = FALSE)
+```
+
+
+```{r}
+#smoking status
+df%>%
+ggplot(aes(smoking_status,fill = stroke)) + 
+ geom_bar( alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Stroke v/s Smoking Status", X = "Stroke", Y = "Count")
+```
+
+```{r}
+#smoking with highest stroke
+smoking<- df%>%
+ group_by(smoking_status)%>%
+ summarise(prop = sum(stroke == "1")/length(smoking_status))
+smoking%>%
+ ggplot(aes(x =smoking_status, y = prop))+
+ geom_col(fill = "orange")+
+ scale_y_continuous(labels = scales::percent_format())+
+ labs(title = "Smoking Status with highest stroke ")
+
+```
+
+```{r}
+chisq.test(df$smoking_status,df$stroke, correct = FALSE)
+```
+
+
+```{r}
+#work type
+df%>%
+ggplot(aes(work_type,fill = stroke)) + 
+ geom_bar( alpha = 0.6)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.6)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Stroke v/s Work Type", X = "Stroke", Y = "Count")
+```
+
+```{r}
+work <-df%>%
+ group_by(work_type)%>%
+ summarise(prop = sum(stroke == "1")/length(work_type))
+work%>%
+ ggplot(aes(x =work_type, y = prop))+
+ geom_col(fill = "purple")+
+ scale_y_continuous(labels = scales::percent_format())+
+ labs(title = "Work_Type with highest stroke ")
+```
+
+
+```{r}
+chisq.test(df$work_type,df$stroke, correct = FALSE)
+```
+
+
+#residnce type
+```{r}
+resi<-df%>%
+ggplot(aes(Residence_type,fill = stroke)) + 
+ geom_bar(alpha = 0.5)+
+ geom_text(stat='count', aes(label=after_stat(count)), vjust=-.5)+
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+ labs(title = "Stroke and Residence Type", X = "Stroke", Y = "Count")
+```
+
+```{r}
+#residence type that has highest stroke
+Residence <- df%>%
+ group_by(Residence_type)%>%
+ summarise(prop = sum(stroke == "1")/length(Residence_type))
+RT<-Residence%>%
+ ggplot(aes(x = Residence_type, y = prop))+
+ geom_col(fill = "purple")+
+ scale_y_continuous(labels = scales::percent_format())+
+ labs(title = "Residence_type with highest stroke ")
+```
+
+```{r}
+grid.arrange(resi, RT, ncol = 2, nrow = 1)
+```
+
+```{r}
+chisq.test(df$Residence_type,df$stroke, correct = FALSE)
+```
+
+#MULTIVARIENT ANALYSIS
+
+```{r}
+#above 40
+subset_df <- df[df$age > 40, ]
+str(subset_df)
+```
+
+#NORMALIZATION
+```{r}
+#age
+ggplot(subset_df, aes(x = age)) +
+geom_histogram(fill = 'green',alpha = 0.7, binwidth = 3) +
+ theme_bw()+
+ theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank())+
+labs(title = "Age Distribution")
+
+
+
+summary(subset_df$age)
+boxplot(subset_df$age)
+
+```
+
+```{r}
+#BMI
+ggplot(subset_df, aes(x = bmi)) +
+geom_histogram( binwidth = 4, fill = 'blue',alpha = 0.5) +
+labs(title = "BMI Distribution")
+
+summary(subset_df$bmi)
+boxplot(subset_df$bmi)
+
+```
+```{r}
+quartiles<- quantile(subset_df$bmi, probs= c(0.25,0.75), na.rm = FALSE)
+IQR <- IQR(subset_df$bmi)
+Lower <- quartiles[1] - 1.5*IQR
+Upper <- quartiles[2] + 1.5*IQR 
+subset_df <- subset(subset_df, subset_df$bmi > Lower & subset_df$bmi < Upper)
+boxplot(subset_df$bmi)
+```
+
+
+```{r}
+ggplot(subset_df, aes(x = avg_glucose_level)) +
+geom_histogram(binwidth = 7, fill = 'yellow',alpha = 0.7) +
+labs(title = "Average Glucose Level Distribution")
+
+summary(subset_df$avg_glucose_level)
+boxplot(subset_df$avg_glucose_level)
+
+```
+```{r}
+quartiles<- quantile(subset_df$avg_glucose_level, probs= c(0.25,0.75), na.rm = FALSE)
+IQR <- IQR(subset_df$avg_glucose_level)
+Lower <- quartiles[1] - 1.5*IQR
+Upper <- quartiles[2] + 1.5*IQR 
+subset_df <- subset(subset_df, subset_df$avg_glucose_level > Lower & subset_df$avg_glucose_level < Upper)
+```
+
+```{r}
+boxplot(subset_df$avg_glucose_level)
+```
+
+
+#Any factors increase or decrease the chance of having stroke
+```{r}
+#health condition
+health <- glm(stroke ~ hypertension+heart_disease+
+avg_glucose_level+ bmi,family = binomial,data=subset_df)
+summary(health)
+```
+
+```{r}
+anova(health, test = 'Chisq')
+```
+
+```{r}
+Socioeconomic <- glm(stroke ~ smoking_status+ever_married+work_type+Residence_type,family = binomial,data=subset_df)
+summary(Socioeconomic)
+```
+
+
+```{r}
+anova(Socioeconomic, test = 'Chisq')
+```
+
+```{r}
+Human <- glm(stroke ~ age+gender,family = binomial,data=subset_df)
+summary(Human)
+```
+
+```{r}
+anova(Human, test = 'Chisq')
+```
+
+#MODELLING
+#Step 1
+#oversample the original dataset
+```{r}
+#Actual dataset
+#convert stroke variable to factor for classification model.
+complete_dataset<-df %>%
+ mutate(
+ stroke = as.character(stroke),
+ across(where(is.factor), as.numeric),
+ stroke = factor(stroke)
+ )
+complete_dataset %>%
+group_by(stroke) %>%
+summarize(n = n()) %>%
+mutate(prop = round(n / sum(n), 2))
+```
+
+
+
+```{r}
+#over 40 dataset
+#In the dataset there is 95% of patients without stroke and 5% with stroke
+over_forty <-subset_df %>%
+ mutate(
+ stroke = as.character(stroke),
+ across(where(is.factor), as.numeric),
+ stroke = factor(stroke)
+ )
+over_forty %>%
+group_by(stroke) %>%
+summarize(n = n()) %>%
+mutate(prop = round(n / sum(n), 2))
+```
+
+
+```{r}
+#now  7 percent patients with stroke and 93% without stroke
+oversampling_dataset <- df %>%
+ mutate(
+ stroke = as.character(stroke),
+ across(where(is.factor), as.numeric),
+ stroke = factor(stroke)
+ )
+stroke_oversampled <- oversample(as.data.frame(oversample_dataset),classAttr = "stroke",ratio=1, method="MWMOTE")
+```
+
+```{r}
+#building a predictive model
+stroke_oversampled %>%
+ group_by(stroke) %>%
+ summarize(n = n()) %>%
+ mutate(prop = round(n / sum(n), 2))
+```
+
+
+#Step 2
+#split the dataset into training(80%) and testing(20%) data
+```{r}
+#complete dataset
+set.seed(123)
+complete_dataset_indices <- createDataPartition(complete_dataset$stroke, p = 0.80, list = FALSE)
+```
+
+```{r}
+library(caret)
+```
+
+```{r}
+# dividing the data into training data, validation data and test data set
+complete_train_data <- complete_dataset[complete_dataset_indices,]
+complete_validation_data <- complete_dataset[-complete_dataset_indices,]
+```
+
+```{r}
+#response and predictor variables
+completex <- subset(complete_train_data, select = -stroke)
+completey <- complete_train_data$stroke
+```
+
+```{r}
+#dataset over 40
+over_forty_indices <- createDataPartition(over_forty$stroke, p = 0.80, list = FALSE)
+```
+
+```{r}
+# dividing the data into training data, validation data and test data set
+over_forty_train_data <- over_forty[over_forty_indices,]
+over_forty_validation_data <- over_forty[-over_forty_indices,]
+```
+
+```{r}
+#response and predictor variables
+fortyx <- subset(over_forty_train_data, select = -stroke)
+fortyy <- over_forty_train_data$stroke
+```
+
+```{r}
+#oversampling dataset
+indices <- createDataPartition(stroke_oversampled$stroke, p = 0.80, list = FALSE)
+```
+
+```{r}
+# dividing the data into training data, validation data and test data set
+train_data <- stroke_oversampled[indices,]
+validation_data <- stroke_oversampled[-indices,]
+```
+
+```{r}
+#response and predictor variables
+x <- subset(train_data, select = -stroke)
+y <- train_data$stroke
+```
+
+
+#step3
+#create random forest and train the dataset
+```{r}
+install.packages("randomForest")
+```
+
+
+```{r}
+library(randomForest)
+```
+
+
+```{r}
+#training and test dataset
+#complete dataset Model
+complete_dataset_model <- randomForest(completex, completey, ntree = 500)
+```
+
+```{r}
+#test the model with the testing data creating in step 3.
+complete_dataset_predictions <- predict(complete_dataset_model,newdata = complete_validation_data[-ncol(complete_validation_data)])
+```
+
+```{r}
+#over forty Model
+over_forty_model <- randomForest(fortyx, fortyy, ntree = 500)
+```
+
+```{r}
+#test the model with the testing data creating in step 3.
+over_forty_predictions_data <- predict(over_forty_model,newdata = over_forty_validation_data[-ncol(over_forty_validation_data)])
+```
+
+```{r}
+#oversampling_Model
+oversampling_model <- randomForest(x, y, ntree = 500)
+```
+
+```{r}
+#test the model with the testing data creating in step 3.
+predictions <- predict(oversampling_model, newdata = validation_data[-ncol(validation_data)])
+```
+
+
+#step 4
+#performance evaluation
+```{r}
+confusionMatrix(complete_dataset_predictions, complete_validation_data$stroke)
+```
+
+```{r}
+varImpPlot(complete_dataset_model)
+```
+
+
+```{r}
+confusionMatrix(over_forty_predictions_data, over_forty_validation_data$stroke)
+```
+```{r}
+varImpPlot(over_forty_model)
+
+```
+
+```{r}
+confusionMatrix(predictions, validation_data$stroke)
+```
+
+```{r}
+varImpPlot(oversampling_model)
+```
+
+
+
+
